@@ -1,0 +1,2068 @@
+# Minecraft Pocket Edition 3D - Android & Asset Exporter
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Minecraft PE 3D - Android & Asset Studio</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            margin: 0;
+            padding: 0;
+        }
+        /* Izinkan seleksi teks & menu tempel (paste) pada semua input & select */
+        input, textarea, select {
+            user-select: text !important;
+            -webkit-user-select: text !important;
+            -webkit-touch-callout: default !important;
+            touch-action: manipulation !important;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #87CEEB;
+            font-family: 'Courier New', Courier, monospace;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Crosshair */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 20px;
+            height: 20px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 10;
+        }
+        #crosshair::before, #crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(255, 255, 255, 0.85);
+            box-shadow: 0 0 2px #000;
+        }
+        #crosshair::before {
+            top: 9px;
+            left: 0;
+            width: 20px;
+            height: 2px;
+        }
+        #crosshair::after {
+            top: 0;
+            left: 9px;
+            width: 2px;
+            height: 20px;
+        }
+
+        /* Top HUD & Asset Studio Button */
+        #top-bar {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 6px;
+            z-index: 20;
+            pointer-events: none;
+        }
+        .hud-badge {
+            background: rgba(0, 0, 0, 0.6);
+            color: #fff;
+            padding: 6px 12px;
+            border: 2px solid #555;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            text-shadow: 1px 1px 0 #000;
+            pointer-events: auto;
+        }
+        .mc-btn {
+            background: #727272;
+            color: #fff;
+            border: 2px solid #000;
+            box-shadow: inset 2px 2px 0 #a8a8a8, inset -2px -2px 0 #484848;
+            padding: 7px 12px;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            text-shadow: 1px 1px 0 #222;
+            pointer-events: auto;
+            transition: transform 0.05s;
+        }
+        .mc-btn:active {
+            transform: scale(0.96);
+            box-shadow: inset -2px -2px 0 #a8a8a8, inset 2px 2px 0 #484848;
+        }
+        .mc-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+        .mc-btn.green {
+            background: #3c8527;
+            box-shadow: inset 2px 2px 0 #63b548, inset -2px -2px 0 #235415;
+        }
+        .mc-btn.blue {
+            background: #276685;
+            box-shadow: inset 2px 2px 0 #489bb5, inset -2px -2px 0 #153c54;
+        }
+        .mc-btn.purple {
+            background: #5b3685;
+            box-shadow: inset 2px 2px 0 #8a5cc2, inset -2px -2px 0 #351c52;
+        }
+
+        /* NPC Status Badge */
+        #npc-status-bar {
+            position: absolute;
+            top: 52px;
+            left: 10px;
+            background: rgba(15, 35, 55, 0.82);
+            color: #7ee8fa;
+            border: 2px solid #3c99b8;
+            padding: 5px 10px;
+            font-size: 11px;
+            border-radius: 4px;
+            z-index: 18;
+            pointer-events: none;
+            max-width: 320px;
+        }
+
+        /* Hotbar */
+        #hotbar {
+            position: absolute;
+            bottom: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 4px;
+            background: rgba(0, 0, 0, 0.65);
+            padding: 4px;
+            border: 3px solid #333;
+            border-radius: 4px;
+            z-index: 20;
+        }
+        .slot {
+            width: 44px;
+            height: 44px;
+            border: 2px solid #666;
+            background: rgba(139, 139, 139, 0.4);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            position: relative;
+        }
+        .slot.active {
+            border: 3px solid #fff;
+            background: rgba(255, 255, 255, 0.25);
+            transform: scale(1.08);
+            z-index: 2;
+        }
+        .slot canvas {
+            width: 30px;
+            height: 30px;
+            image-rendering: pixelated;
+        }
+        .slot-label {
+            position: absolute;
+            bottom: 1px;
+            right: 3px;
+            font-size: 9px;
+            color: #fff;
+            text-shadow: 1px 1px 0 #000;
+        }
+
+        /* Android Touch Controls */
+        #touch-controls {
+            position: absolute;
+            bottom: 68px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 18px;
+            pointer-events: none;
+            z-index: 15;
+        }
+        .dpad {
+            display: grid;
+            grid-template-columns: repeat(3, 46px);
+            grid-template-rows: repeat(3, 46px);
+            gap: 4px;
+            pointer-events: auto;
+        }
+        .touch-btn {
+            background: rgba(40, 40, 40, 0.55);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            color: #fff;
+            font-weight: bold;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+            touch-action: none;
+        }
+        .touch-btn:active, .touch-btn.pressed {
+            background: rgba(255, 255, 255, 0.4);
+            border-color: #fff;
+        }
+        .action-pad {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            align-items: flex-end;
+            justify-content: flex-end;
+            pointer-events: auto;
+        }
+        .action-row {
+            display: flex;
+            gap: 10px;
+        }
+        .action-btn {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            font-size: 12px;
+            text-align: center;
+            line-height: 1.1;
+        }
+
+        /* Modals */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.82);
+            z-index: 50;
+            align-items: center;
+            justify-content: center;
+            padding: 15px;
+        }
+        .modal-box {
+            background: #c6c6c6;
+            border: 4px solid #000;
+            box-shadow: inset 3px 3px 0 #fff, inset -3px -3px 0 #555;
+            width: 100%;
+            max-width: 680px;
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 18px;
+            color: #222;
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #777;
+            padding-bottom: 10px;
+            margin-bottom: 14px;
+        }
+        .asset-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 14px;
+        }
+        .asset-card {
+            background: #8b8b8b;
+            border: 2px solid #333;
+            padding: 12px;
+            color: #fff;
+        }
+        .asset-card h3 {
+            font-size: 14px;
+            margin-bottom: 8px;
+            color: #ffea79;
+            text-shadow: 1px 1px 0 #000;
+        }
+        .preview-img {
+            width: 100%;
+            height: 130px;
+            object-fit: cover;
+            border: 2px solid #000;
+            image-rendering: pixelated;
+            background: #222;
+            margin-bottom: 8px;
+        }
+        .btn-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 6px;
+        }
+
+        /* AI Builder & Gemini Config Styling */
+        .gemini-box {
+            background: #b0a7cf;
+            border: 3px solid #3c2966;
+            padding: 12px;
+            margin-bottom: 12px;
+            border-radius: 3px;
+        }
+        .gemini-label-prompt {
+            display: block;
+            font-size: 12px;
+            font-weight: bold;
+            color: #170c2e;
+            margin-bottom: 5px;
+            background: rgba(255, 255, 255, 0.45);
+            padding: 4px 8px;
+            border-left: 4px solid #5b3685;
+        }
+        .gemini-row {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            margin-top: 6px;
+        }
+        .prompt-input, .api-input, .model-select {
+            width: 100%;
+            padding: 10px;
+            font-family: inherit;
+            font-size: 13px;
+            background: #1b1b1b;
+            color: #55ff55;
+            border: 2px solid #000;
+            box-shadow: inset 2px 2px 0 #0d0d0d;
+        }
+        .api-input {
+            color: #7ee8fa;
+            flex: 1;
+            min-width: 180px;
+        }
+        .model-select {
+            color: #ffea79;
+            width: 100%;
+        }
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 8px;
+            font-size: 11px;
+            font-weight: bold;
+            border-radius: 3px;
+            background: #222;
+            color: #ddd;
+            border: 1px solid #000;
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #888;
+            display: inline-block;
+        }
+        .status-dot.connected {
+            background: #22ff55;
+            box-shadow: 0 0 6px #22ff55;
+        }
+        .status-dot.connecting {
+            background: #ffaa00;
+            box-shadow: 0 0 6px #ffaa00;
+        }
+        .status-dot.error {
+            background: #ff4444;
+            box-shadow: 0 0 6px #ff4444;
+        }
+        .prompt-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin: 10px 0 12px 0;
+        }
+        .chip-btn {
+            background: #555;
+            color: #fff;
+            border: 1px solid #222;
+            padding: 5px 9px;
+            font-size: 11px;
+            font-family: inherit;
+            cursor: pointer;
+        }
+        .chip-btn:hover {
+            background: #3c8527;
+        }
+
+        #toast {
+            position: fixed;
+            top: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.88);
+            color: #55ff55;
+            border: 2px solid #55ff55;
+            padding: 8px 16px;
+            font-size: 13px;
+            z-index: 100;
+            display: none;
+            text-align: center;
+        }
+
+        /* Start Overlay */
+        #start-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.75);
+            z-index: 40;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            color: #fff;
+        }
+        #start-overlay h1 {
+            font-size: 28px;
+            color: #55ff55;
+            text-shadow: 3px 3px 0 #000;
+            margin-bottom: 10px;
+        }
+        #start-overlay p {
+            max-width: 470px;
+            font-size: 13px;
+            line-height: 1.5;
+            margin-bottom: 20px;
+            color: #ddd;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="crosshair"></div>
+    <div id="toast">Notifikasi</div>
+
+    <!-- Top HUD -->
+    <div id="top-bar">
+        <div class="hud-badge" id="coords-display">POS: 0, 0, 0 | FPS: 60</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+            <button class="mc-btn purple" id="hud-ai-btn" onclick="openBuilderModal()">✨ Gemini AI Builder</button>
+            <button class="mc-btn" id="btn-sound" onclick="toggleSound()">🔊 Suara: ON</button>
+            <button class="mc-btn green" onclick="openAssetModal()">📦 Studio Aset</button>
+        </div>
+    </div>
+
+    <!-- NPC AI Builder Status -->
+    <div id="npc-status-bar">🤖 AI Builder: Siap menerima perintah</div>
+
+    <!-- Hotbar -->
+    <div id="hotbar"></div>
+
+    <!-- Android Touch Controls -->
+    <div id="touch-controls">
+        <div class="dpad">
+            <div></div>
+            <div class="touch-btn" data-key="KeyW">▲</div>
+            <div></div>
+            <div class="touch-btn" data-key="KeyA">◀</div>
+            <div class="touch-btn" data-key="KeyS">▼</div>
+            <div class="touch-btn" data-key="KeyD">▶</div>
+            <div></div>
+            <div></div>
+            <div></div>
+        </div>
+        <div class="action-pad">
+            <div class="action-row">
+                <div class="touch-btn action-btn" id="btn-jump">LOMPAT</div>
+            </div>
+            <div class="action-row">
+                <div class="touch-btn action-btn" style="background:rgba(180,40,40,0.65);" id="btn-break">HANCUR<br>BLOK</div>
+                <div class="touch-btn action-btn" style="background:rgba(40,140,60,0.65);" id="btn-place">PASANG<br>BLOK</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="start-overlay">
+        <h1>MINECRAFT PE 3D</h1>
+        <p>
+            Mendukung Layar Sentuh Android & Desktop (WASD + Mouse).<br>
+            Ketuk <b>✨ Gemini AI Builder</b> untuk menghubungkan Gemini API dan memerintahkan NPC 3D merancang cetak biru voxel apa pun secara real-time!
+        </p>
+        <button class="mc-btn green" style="font-size:16px; padding:12px 28px;" onclick="startGame()">▶ MULAI BERMAIN</button>
+    </div>
+
+    <!-- NPC AI Builder Modal (Gemini Integrated) -->
+    <div id="builder-modal" class="modal-overlay">
+        <div class="modal-box" style="max-width: 590px;">
+            <div class="modal-header">
+                <h2>✨ Gemini NPC AI Builder 3D</h2>
+                <button class="mc-btn" onclick="closeBuilderModal()">✖ TUTUP</button>
+            </div>
+
+            <!-- Konfigurasi Gemini API -->
+            <div class="gemini-box">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                    <strong style="font-size:12px; color:#1f1138;">🔑 Koneksi Real-Time Google Gemini API</strong>
+                    <div class="status-pill" id="gemini-status-pill">
+                        <span class="status-dot" id="gemini-status-dot"></span>
+                        <span id="gemini-mode-badge">Belum Terhubung (Offline)</span>
+                    </div>
+                </div>
+                
+                <label for="gemini-api-key" class="gemini-label-prompt">
+                    👉 Masukkan Gemini API Key Anda di bawah ini (otomatis Connect setelah ditempel):
+                </label>
+                
+                <div class="gemini-row">
+                    <input type="text" id="gemini-api-key" class="api-input" placeholder="Masukkan API Key di sini (AIzaSy...)" oninput="onApiKeyInput()" onpaste="handleApiKeyPasteEvent()">
+                    <button type="button" class="mc-btn blue" onclick="pasteApiKeyFromClipboard()">📋 Tempel</button>
+                    <button type="button" class="mc-btn green" id="btn-connect-gemini" onclick="connectGeminiRealtime(true)">🔌 Connect</button>
+                </div>
+
+                <div class="gemini-row" style="margin-top:8px; align-items:center;">
+                    <label for="gemini-model-select" style="font-size:11px; font-weight:bold; color:#1f1138;">Model Gemini:</label>
+                    <select id="gemini-model-select" class="model-select" style="flex:1;" onchange="onModelChange()">
+                        <option value="gemini-flash-latest">gemini-flash-latest (Otomatis Terbaru)</option>
+                        <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+                        <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+                        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+                    </select>
+                </div>
+
+                <p id="gemini-connection-detail" style="font-size:10px; color:#23163b; margin-top:6px;">
+                    Status: Tempel API Key lalu klik <b>🔌 Connect</b> (atau otomatis tersambung secara real-time saat ditempel).
+                </p>
+            </div>
+
+            <label for="ai-prompt-input" style="font-size:12px; font-weight:bold; display:block; margin-bottom:4px;">💬 Ketik Prompt Perintah Bangunan 3D untuk NPC:</label>
+            <input type="text" id="ai-prompt-input" class="prompt-input" placeholder="Contoh: Bangun kapal bajak laut kayu atau kuil kuno berundak..." onkeydown="if(event.key==='Enter') executeAIPrompt()">
+            
+            <div style="font-size:11px; font-weight:bold; margin-top:8px;">⚡ Inspirasi Prompt Cepat:</div>
+            <div class="prompt-chips">
+                <button class="chip-btn" onclick="setPrompt('Bangun rumah modern 2 lantai dengan balkon kayu dan atap bata')">🏠 Rumah Modern 2 Lantai</button>
+                <button class="chip-btn" onclick="setPrompt('Bangun piramida pasir mesir dengan pintu masuk')">🔺 Piramida Pasir</button>
+                <button class="chip-btn" onclick="setPrompt('Bangun menara mercusuar tinggi dari batu dan bata')">🗼 Mercusuar Tinggi</button>
+                <button class="chip-btn" onclick="setPrompt('Bangun kapal layar kayu di daratan')">⛵ Kapal Kayu</button>
+                <button class="chip-btn" onclick="setPrompt('Bangun kuil kuno berundak dari batu dan daun')">🏛️ Kuil Kuno</button>
+                <button class="chip-btn" onclick="setPrompt('Bangun patung creeper raksasa dari daun dan rumput')">👾 Patung Creeper</button>
+            </div>
+
+            <div class="btn-group" style="justify-content:space-between; margin-top:10px;">
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button class="mc-btn purple" id="btn-build-ai" onclick="executeAIPrompt()">✨ Bangun dengan AI</button>
+                    <button class="mc-btn" onclick="summonNPCHere()">📍 Panggil NPC</button>
+                </div>
+                <button class="mc-btn" style="background:#9c3838;" onclick="undoLastAIBuild()">↩ Batalkan Bangunan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Asset Studio Modal -->
+    <div id="asset-modal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h2>🛠️ Studio Generator Aset Game</h2>
+                <button class="mc-btn" onclick="closeAssetModal()">✖ TUTUP</button>
+            </div>
+            <div class="asset-grid">
+                <!-- 1. Generated Image Asset -->
+                <div class="asset-card">
+                    <h3>1. Aset Gambar & Texture Atlas (PNG)</h3>
+                    <img src="https://lens.usercontent.google.com/banana?agsi=CmdnbG9iYWw6OjAwMDA1NWNmZWM3MDAyNmQ6MDAwMDAwZWI6MTpiOTUyNzFjYThkMjFjYzdhOjAwMDA1NWNmZWM3MDAyNmQ6MDAwMDAyZGRjNjcwMzM2ODowMDA2NjFiMWNiNTcxZmRmEAIYASIKaW1hZ2UvanBlZw==" alt="Minecraft Texture Atlas" class="preview-img" id="ai-atlas-preview">
+                    <p style="font-size:11px; margin-bottom:6px;">Atlas tekstur blok piksel 3D yang dihasilkan secara prosedural & visual referensi.</p>
+                    <div class="btn-group">
+                        <button class="mc-btn green" onclick="downloadTextureAtlas()">⬇ Unduh Texture Atlas (.PNG)</button>
+                    </div>
+                </div>
+
+                <!-- 2. 3D Models (.OBJ & .GLB) -->
+                <div class="asset-card">
+                    <h3>2. Ekspor Dunia & Blok 3D (.GLB & .OBJ)</h3>
+                    <p style="font-size:11px; margin-bottom:8px;">Ekspor seluruh struktur dunia voxel (termasuk hasil bangunan Gemini AI) atau model blok tunggal ke format 3D standar.</p>
+                    <div class="btn-group">
+                        <button class="mc-btn green" onclick="exportWorldGLB()">⬇ Ekspor Dunia (.GLB)</button>
+                        <button class="mc-btn" onclick="exportWorldOBJ()">⬇ Ekspor Dunia (.OBJ)</button>
+                        <button class="mc-btn" onclick="exportSingleBlockGLB()">⬇ Blok Tunggal (.GLB)</button>
+                    </div>
+                </div>
+
+                <!-- 3. In-Game Audio Generator (.WAV) -->
+                <div class="asset-card" style="grid-column: 1 / -1;">
+                    <h3>3. Generator Efek Suara In-Game (.WAV)</h3>
+                    <p style="font-size:11px; margin-bottom:8px;">Suara disintesis secara real-time via Web Audio API. Uji coba atau unduh file audio mentah (.WAV):</p>
+                    <div class="btn-group">
+                        <button class="mc-btn" onclick="playAndDownloadSound('break', false)">🔊 Tes Hancur Blok</button>
+                        <button class="mc-btn green" onclick="playAndDownloadSound('break', true)">⬇ Unduh break.wav</button>
+                        <button class="mc-btn" onclick="playAndDownloadSound('place', false)">🔊 Tes Pasang Blok</button>
+                        <button class="mc-btn green" onclick="playAndDownloadSound('place', true)">⬇ Unduh place.wav</button>
+                        <button class="mc-btn" onclick="playAndDownloadSound('step', false)">🔊 Tes Langkah Kaki</button>
+                        <button class="mc-btn green" onclick="playAndDownloadSound('step', true)">⬇ Unduh step.wav</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ==========================================
+// 1. SISTEM AUDIO IN-GAME & GENERATOR WAV
+// ==========================================
+let audioCtx = null;
+let soundEnabled = true;
+
+function initAudio() {
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+}
+
+function toggleSound() {
+    soundEnabled = !soundEnabled;
+    document.getElementById('btn-sound').innerText = soundEnabled ? '🔊 Suara: ON' : '🔇 Suara: OFF';
+    showToast(soundEnabled ? 'Suara diaktifkan' : 'Suara dimatikan');
+}
+
+function synthesizeSoundBuffer(type) {
+    initAudio();
+    const sampleRate = audioCtx.sampleRate;
+    let duration = 0.15;
+    if (type === 'break') duration = 0.22;
+    if (type === 'place') duration = 0.14;
+    if (type === 'step') duration = 0.09;
+    if (type === 'jump') duration = 0.18;
+    if (type === 'ai_done') duration = 0.35;
+
+    const length = Math.floor(sampleRate * duration);
+    const buffer = audioCtx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+
+    for (let i = 0; i < length; i++) {
+        const t = i / sampleRate;
+        const env = Math.exp(-t * (type === 'break' ? 18 : 28));
+        if (type === 'break') {
+            const noise = (Math.random() * 2 - 1) * 0.7;
+            const thud = Math.sin(2 * Math.PI * (110 - t * 300) * t) * 0.5;
+            data[i] = (noise + thud) * env;
+        } else if (type === 'place') {
+            const freq = 220 + Math.sin(t * 90) * 80;
+            const tone = Math.sin(2 * Math.PI * freq * t) * 0.6;
+            const click = (Math.random() * 2 - 1) * 0.3 * Math.exp(-t * 60);
+            data[i] = (tone + click) * env;
+        } else if (type === 'step') {
+            const noise = (Math.random() * 2 - 1) * 0.35;
+            data[i] = noise * Math.exp(-t * 45);
+        } else if (type === 'jump') {
+            const freq = 150 + t * 450;
+            data[i] = Math.sin(2 * Math.PI * freq * t) * 0.3 * env;
+        } else if (type === 'ai_done') {
+            const freq = t < 0.15 ? 523.25 : 783.99;
+            data[i] = Math.sin(2 * Math.PI * freq * t) * 0.35 * Math.exp(-t * 8);
+        }
+    }
+    return buffer;
+}
+
+function playSound(type) {
+    if (!soundEnabled) return;
+    const buffer = synthesizeSoundBuffer(type);
+    const source = audioCtx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audioCtx.destination);
+    source.start();
+}
+
+function playAndDownloadSound(type, download) {
+    const buffer = synthesizeSoundBuffer(type);
+    const source = audioCtx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audioCtx.destination);
+    source.start();
+
+    if (download) {
+        const wavBlob = audioBufferToWav(buffer);
+        triggerDownload(wavBlob, `minecraft_${type}.wav`);
+        showToast(`Mengunduh minecraft_${type}.wav`);
+    }
+}
+
+function audioBufferToWav(buffer) {
+    const numOfChan = buffer.numberOfChannels;
+    const length = buffer.length * numOfChan * 2 + 44;
+    const out = new ArrayBuffer(length);
+    const view = new DataView(out);
+    const sampleRate = buffer.sampleRate;
+    let pos = 0;
+
+    function setUint16(data) { view.setUint16(pos, data, true); pos += 2; }
+    function setUint32(data) { view.setUint32(pos, data, true); pos += 4; }
+
+    setUint32(0x46464952);
+    setUint32(length - 8);
+    setUint32(0x45564157);
+    setUint32(0x20746d66);
+    setUint32(16);
+    setUint16(1);
+    setUint16(numOfChan);
+    setUint32(sampleRate);
+    setUint32(sampleRate * 2 * numOfChan);
+    setUint16(numOfChan * 2);
+    setUint16(16);
+    setUint32(0x61746164);
+    setUint32(length - pos - 4);
+
+    const channel = buffer.getChannelData(0);
+    for (let i = 0; i < buffer.length; i++) {
+        let sample = Math.max(-1, Math.min(1, channel[i]));
+        sample = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
+        view.setInt16(pos, sample, true);
+        pos += 2;
+    }
+    return new Blob([out], { type: 'audio/wav' });
+}
+
+// ==========================================
+// 2. GENERATOR TEKSTUR PIKSEL & ATLAS PNG
+// ==========================================
+const BLOCK_TYPES = [
+    { id: 'grass', name: 'Rumput', top: '#59a637', side: '#79553a', accent: '#488a2b', trim: '#59a637' },
+    { id: 'dirt', name: 'Tanah', top: '#79553a', side: '#79553a', accent: '#5e402a' },
+    { id: 'stone', name: 'Batu', top: '#828282', side: '#828282', accent: '#686868' },
+    { id: 'wood', name: 'Kayu', top: '#a8844c', side: '#664a26', accent: '#4f381b' },
+    { id: 'leaves', name: 'Daun', top: '#3a7d22', side: '#3a7d22', accent: '#275915' },
+    { id: 'sand', name: 'Pasir', top: '#dfd395', side: '#dfd395', accent: '#c9bc7b' },
+    { id: 'brick', name: 'Bata', top: '#9c4338', side: '#9c4338', accent: '#cccccc' }
+];
+
+const textures = {};
+const materials = {};
+
+function createPixelCanvas(baseColor, accentColor, trimColor = null, isBrick = false) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 16;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(0, 0, 16, 16);
+
+    for (let x = 0; x < 16; x++) {
+        for (let y = 0; y < 16; y++) {
+            if (Math.random() > 0.65) {
+                ctx.fillStyle = accentColor;
+                ctx.fillRect(x, y, 1, 1);
+            }
+        }
+    }
+
+    if (trimColor) {
+        ctx.fillStyle = trimColor;
+        ctx.fillRect(0, 0, 16, 4);
+        for (let x = 0; x < 16; x++) {
+            if (Math.random() > 0.4) ctx.fillRect(x, 4, 1, 2);
+        }
+    }
+
+    if (isBrick) {
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(0, 3, 16, 1);
+        ctx.fillRect(0, 7, 16, 1);
+        ctx.fillRect(0, 11, 16, 1);
+        ctx.fillRect(0, 15, 16, 1);
+        ctx.fillRect(7, 0, 1, 4);
+        ctx.fillRect(3, 4, 1, 4);
+        ctx.fillRect(11, 4, 1, 4);
+        ctx.fillRect(7, 8, 1, 4);
+        ctx.fillRect(3, 12, 1, 4);
+    }
+
+    return canvas;
+}
+
+function buildBlockMaterials() {
+    BLOCK_TYPES.forEach(b => {
+        const topCanvas = createPixelCanvas(b.top, b.accent, null, b.id === 'brick');
+        const sideCanvas = createPixelCanvas(b.side, b.accent, b.trim, b.id === 'brick');
+
+        const topTex = new THREE.CanvasTexture(topCanvas);
+        const sideTex = new THREE.CanvasTexture(sideCanvas);
+        topTex.magFilter = THREE.NearestFilter;
+        topTex.minFilter = THREE.NearestFilter;
+        sideTex.magFilter = THREE.NearestFilter;
+        sideTex.minFilter = THREE.NearestFilter;
+
+        textures[b.id] = { topCanvas, sideCanvas };
+        materials[b.id] = [
+            new THREE.MeshLambertMaterial({ map: sideTex }),
+            new THREE.MeshLambertMaterial({ map: sideTex }),
+            new THREE.MeshLambertMaterial({ map: topTex }),
+            new THREE.MeshLambertMaterial({ map: sideTex }),
+            new THREE.MeshLambertMaterial({ map: sideTex }),
+            new THREE.MeshLambertMaterial({ map: sideTex })
+        ];
+    });
+}
+
+function downloadTextureAtlas() {
+    const atlas = document.createElement('canvas');
+    atlas.width = BLOCK_TYPES.length * 64;
+    atlas.height = 128;
+    const ctx = atlas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    BLOCK_TYPES.forEach((b, idx) => {
+        ctx.drawImage(textures[b.id].topCanvas, idx * 64, 0, 64, 64);
+        ctx.drawImage(textures[b.id].sideCanvas, idx * 64, 64, 64, 64);
+    });
+
+    atlas.toBlob(blob => {
+        triggerDownload(blob, 'minecraft_pe_texture_atlas.png');
+        showToast('Texture Atlas (.PNG) berhasil diunduh!');
+    });
+}
+
+// ==========================================
+// 3. SETUP DUNIA 3D THREE.JS & VOXEL ENGINE
+// ==========================================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87CEEB);
+scene.fog = new THREE.Fog(0x87CEEB, 22, 65);
+
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 120);
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+document.getElementById('game-container').prepend(renderer.domElement);
+
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+scene.add(ambientLight);
+const sunLight = new THREE.DirectionalLight(0xfff5e0, 0.65);
+sunLight.position.set(20, 40, 15);
+scene.add(sunLight);
+
+buildBlockMaterials();
+
+const blockGeo = new THREE.BoxGeometry(1, 1, 1);
+const worldBlocks = new Map();
+const blockMeshes = [];
+
+function getBlockKey(x, y, z) {
+    return `${Math.round(x)},${Math.round(y)},${Math.round(z)}`;
+}
+
+function addBlock(x, y, z, type, overwrite = false) {
+    const rx = Math.round(x), ry = Math.round(y), rz = Math.round(z);
+    const key = getBlockKey(rx, ry, rz);
+    if (worldBlocks.has(key)) {
+        if (!overwrite) return false;
+        removeBlock(rx, ry, rz);
+    }
+
+    const validType = materials[type] ? type : 'stone';
+    const mesh = new THREE.Mesh(blockGeo, materials[validType]);
+    mesh.position.set(rx, ry, rz);
+    mesh.userData = { x: rx, y: ry, z: rz, type: validType };
+    scene.add(mesh);
+
+    worldBlocks.set(key, { mesh, type: validType, x: rx, y: ry, z: rz });
+    blockMeshes.push(mesh);
+    return true;
+}
+
+function removeBlock(x, y, z) {
+    const key = getBlockKey(x, y, z);
+    const entry = worldBlocks.get(key);
+    if (!entry) return;
+
+    scene.remove(entry.mesh);
+    const idx = blockMeshes.indexOf(entry.mesh);
+    if (idx > -1) blockMeshes.splice(idx, 1);
+    worldBlocks.delete(key);
+}
+
+function getGroundHeight(x, z) {
+    const rx = Math.round(x), rz = Math.round(z);
+    for (let y = 25; y >= -10; y--) {
+        if (worldBlocks.has(getBlockKey(rx, y, rz))) {
+            return y;
+        }
+    }
+    return 0;
+}
+
+function generateWorld() {
+    const radius = 14;
+    for (let x = -radius; x <= radius; x++) {
+        for (let z = -radius; z <= radius; z++) {
+            const h = Math.floor(Math.sin(x * 0.2) * 1.2 + Math.cos(z * 0.2) * 1.2);
+            addBlock(x, h, z, (Math.abs(x) > 11 || Math.abs(z) > 11) ? 'sand' : 'grass');
+            addBlock(x, h - 1, z, 'dirt');
+            addBlock(x, h - 2, z, 'stone');
+
+            if ((x === 6 && z === 6) || (x === -7 && z === -6)) {
+                for (let ty = 1; ty <= 3; ty++) addBlock(x, h + ty, z, 'wood');
+                for (let lx = -1; lx <= 1; lx++) {
+                    for (let lz = -1; lz <= 1; lz++) {
+                        addBlock(x + lx, h + 4, z + lz, 'leaves');
+                    }
+                }
+                addBlock(x, h + 5, z, 'leaves');
+            }
+        }
+    }
+}
+generateWorld();
+
+// ==========================================
+// 4. NPC AI BUILDER 3D & GEMINI REALTIME CONNECT (GEMINI-FLASH-LATEST)
+// ==========================================
+let geminiConnected = false;
+let activeWorkingModel = 'gemini-flash-latest';
+let autoConnectTimer = null;
+
+const npcBuilder = {
+    group: new THREE.Group(),
+    leftArm: null,
+    rightArm: null,
+    leftLeg: null,
+    rightLeg: null,
+    pos: new THREE.Vector3(2, 2, -2),
+    buildQueue: [],
+    lastBuiltBlocks: [],
+    isBuilding: false,
+    currentTaskName: '',
+    walkCycle: 0,
+    buildTimer: 0
+};
+
+function createNPCMesh() {
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1c27d });
+    const shirtMat = new THREE.MeshLambertMaterial({ color: 0x00aaaa });
+    const pantsMat = new THREE.MeshLambertMaterial({ color: 0x3b3bb3 });
+    const visorMat = new THREE.MeshLambertMaterial({ color: 0xc084fc });
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), skinMat);
+    head.position.y = 1.45;
+    npcBuilder.group.add(head);
+
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.1, 0.15), visorMat);
+    visor.position.set(0, 1.47, 0.18);
+    npcBuilder.group.add(visor);
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.65, 0.25), shirtMat);
+    body.position.y = 0.9;
+    npcBuilder.group.add(body);
+
+    const armGeo = new THREE.BoxGeometry(0.18, 0.6, 0.18);
+    npcBuilder.leftArm = new THREE.Mesh(armGeo, skinMat);
+    npcBuilder.leftArm.position.set(-0.33, 0.92, 0);
+    npcBuilder.group.add(npcBuilder.leftArm);
+
+    npcBuilder.rightArm = new THREE.Mesh(armGeo, skinMat);
+    npcBuilder.rightArm.position.set(0.33, 0.92, 0);
+    npcBuilder.group.add(npcBuilder.rightArm);
+
+    const legGeo = new THREE.BoxGeometry(0.2, 0.58, 0.2);
+    npcBuilder.leftLeg = new THREE.Mesh(legGeo, pantsMat);
+    npcBuilder.leftLeg.position.set(-0.12, 0.29, 0);
+    npcBuilder.group.add(npcBuilder.leftLeg);
+
+    npcBuilder.rightLeg = new THREE.Mesh(legGeo, pantsMat);
+    npcBuilder.rightLeg.position.set(0.12, 0.29, 0);
+    npcBuilder.group.add(npcBuilder.rightLeg);
+
+    const startY = getGroundHeight(2, -2) + 0.5;
+    npcBuilder.pos.set(2, startY, -2);
+    npcBuilder.group.position.copy(npcBuilder.pos);
+    scene.add(npcBuilder.group);
+}
+createNPCMesh();
+
+function setConnectionUIState(state, message) {
+    const dot = document.getElementById('gemini-status-dot');
+    const badge = document.getElementById('gemini-mode-badge');
+    const detail = document.getElementById('gemini-connection-detail');
+    const connectBtn = document.getElementById('btn-connect-gemini');
+    const hudBtn = document.getElementById('hud-ai-btn');
+    const model = activeWorkingModel || document.getElementById('gemini-model-select').value;
+
+    dot.className = 'status-dot';
+    if (state === 'connecting') {
+        dot.classList.add('connecting');
+        badge.innerText = 'Menghubungkan...';
+        badge.style.color = '#ffaa00';
+        connectBtn.disabled = true;
+        connectBtn.innerText = '⏳ Connecting...';
+        detail.innerText = message || `Memverifikasi koneksi real-time ke ${model}...`;
+    } else if (state === 'connected') {
+        geminiConnected = true;
+        dot.classList.add('connected');
+        badge.innerText = `Connected (${model})`;
+        badge.style.color = '#55ff55';
+        connectBtn.disabled = false;
+        connectBtn.innerText = '✅ Connected';
+        hudBtn.innerText = '🟢 Gemini AI Connected';
+        detail.innerText = message || `Terhubung secara real-time ke Gemini API (${model}).`;
+    } else if (state === 'sandbox_fallback') {
+        geminiConnected = false;
+        dot.classList.add('connecting');
+        badge.innerText = 'Smart Builder Aktif';
+        badge.style.color = '#ffea79';
+        connectBtn.disabled = false;
+        connectBtn.innerText = '🔌 Retry';
+        hudBtn.innerText = '✨ AI Builder Ready';
+        detail.innerText = message || 'Koneksi eksternal dibatasi browser/sandbox, Smart Builder lokal aktif otomatis.';
+    } else if (state === 'error') {
+        geminiConnected = false;
+        dot.classList.add('error');
+        badge.innerText = 'API Key Ditolak';
+        badge.style.color = '#ff5555';
+        connectBtn.disabled = false;
+        connectBtn.innerText = '🔌 Connect';
+        hudBtn.innerText = '✨ Gemini AI Builder';
+        detail.innerText = message || 'API Key tidak valid atau kuota habis.';
+    } else {
+        geminiConnected = false;
+        badge.innerText = 'Belum Terhubung (Offline)';
+        badge.style.color = '#ddd';
+        connectBtn.disabled = false;
+        connectBtn.innerText = '🔌 Connect';
+        hudBtn.innerText = '✨ Gemini AI Builder';
+        detail.innerText = message || 'Status: Tempel API Key lalu klik 🔌 Connect (atau otomatis tersambung saat ditempel).';
+    }
+}
+
+function saveGeminiSettings() {
+    const key = document.getElementById('gemini-api-key').value.trim();
+    const model = document.getElementById('gemini-model-select').value;
+    localStorage.setItem('mc_gemini_api_key', key);
+    localStorage.setItem('mc_gemini_model', model);
+}
+
+// Helper fetch bebas CORS preflight dengan prioritas gemini-flash-latest
+async function callGeminiEndpointSafe(apiKey, preferredModel, payloadObj) {
+    const candidatePairs = [
+        { ver: 'v1beta', model: preferredModel },
+        { ver: 'v1beta', model: 'gemini-flash-latest' },
+        { ver: 'v1', model: 'gemini-flash-latest' },
+        { ver: 'v1beta', model: 'gemini-3.8-flash' }
+    ];
+
+    const uniquePairs = [];
+    const seen = new Set();
+    for (const p of candidatePairs) {
+        const k = `${p.ver}:${p.model}`;
+        if (!seen.has(k)) {
+            seen.add(k);
+            uniquePairs.push(p);
+        }
+    }
+
+    let lastError = null;
+    for (const target of uniquePairs) {
+        const url = `https://generativelanguage.googleapis.com/${target.ver}/models/${encodeURIComponent(target.model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        try {
+            const bodyToSend = { ...payloadObj };
+            if (target.ver === 'v1') {
+                delete bodyToSend.systemInstruction;
+                if (bodyToSend.generationConfig) {
+                    delete bodyToSend.generationConfig.responseSchema;
+                    delete bodyToSend.generationConfig.responseMimeType;
+                }
+            }
+
+            const res = await fetch(url, {
+                method: 'POST',
+                mode: 'cors',
+                credentials: 'omit',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(bodyToSend)
+            });
+
+            if (res.ok) {
+                const json = await res.json();
+                activeWorkingModel = target.model;
+                return json;
+            }
+
+            let errMsg = `HTTP ${res.status}`;
+            try {
+                const errData = await res.json();
+                if (errData?.error?.message) errMsg = errData.error.message;
+            } catch (_) {}
+
+            lastError = new Error(errMsg);
+            if (res.status === 400 || res.status === 403) {
+                lastError.isAuthError = true;
+                throw lastError;
+            }
+        } catch (err) {
+            lastError = err;
+            if (err.isAuthError) throw err;
+        }
+    }
+    throw lastError || new Error('Gagal terhubung ke Gemini API');
+}
+
+// Koneksi Real-Time ke Gemini API
+async function connectGeminiRealtime(isManualClick = false) {
+    const key = document.getElementById('gemini-api-key').value.trim();
+    const model = document.getElementById('gemini-model-select').value;
+    saveGeminiSettings();
+
+    if (!key) {
+        setConnectionUIState('offline', 'Masukkan Gemini API Key terlebih dahulu untuk Connect.');
+        if (isManualClick) showToast('Masukkan API Key terlebih dahulu!');
+        return false;
+    }
+
+    setConnectionUIState('connecting', `Menghubungkan secara real-time ke ${model}...`);
+
+    try {
+        await callGeminiEndpointSafe(key, model, {
+            contents: [{ role: 'user', parts: [{ text: 'Balas: OK' }] }],
+            generationConfig: { maxOutputTokens: 4 }
+        });
+
+        setConnectionUIState('connected', `✅ Terhubung real-time ke ${activeWorkingModel}! Ketik prompt bangunan di bawah.`);
+        playSound('ai_done');
+        showToast(`🟢 Gemini API Connected (${activeWorkingModel})!`);
+        return true;
+    } catch (err) {
+        const msg = (err && err.message) ? err.message : 'Failed to fetch';
+        if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('networkerror')) {
+            setConnectionUIState(
+                'sandbox_fallback',
+                '⚠️ Koneksi keluar dibatasi oleh sandbox/WebView Android (Failed to fetch). Smart AI Builder lokal aktif otomatis & tetap bisa membangun semua prompt!'
+            );
+            if (isManualClick) showToast('Sandbox memblokir jaringan luar; Smart Builder lokal siap digunakan!');
+        } else {
+            setConnectionUIState('error', `❌ Gagal Connect: ${msg}`);
+            if (isManualClick) {
+                playSound('break');
+                showToast(`❌ Gagal Connect: ${msg}`);
+            }
+        }
+        return false;
+    }
+}
+
+function onApiKeyInput() {
+    saveGeminiSettings();
+    const key = document.getElementById('gemini-api-key').value.trim();
+    clearTimeout(autoConnectTimer);
+
+    if (!key) {
+        setConnectionUIState('offline');
+        return;
+    }
+
+    if (key.length >= 25) {
+        setConnectionUIState('connecting', 'Mendeteksi API Key, menghubungkan otomatis...');
+        autoConnectTimer = setTimeout(() => {
+            connectGeminiRealtime(false);
+        }, 450);
+    } else {
+        setConnectionUIState('offline', 'API Key terdeteksi, klik tombol 🔌 Connect untuk menyambungkan.');
+    }
+}
+
+function handleApiKeyPasteEvent() {
+    setTimeout(() => {
+        onApiKeyInput();
+    }, 50);
+}
+
+function onModelChange() {
+    saveGeminiSettings();
+    const key = document.getElementById('gemini-api-key').value.trim();
+    if (key) {
+        connectGeminiRealtime(false);
+    }
+}
+
+function loadGeminiSettings() {
+    const savedKey = localStorage.getItem('mc_gemini_api_key') || '';
+    const savedModel = localStorage.getItem('mc_gemini_model') || 'gemini-flash-latest';
+    document.getElementById('gemini-api-key').value = savedKey;
+    const selectEl = document.getElementById('gemini-model-select');
+    if ([...selectEl.options].some(o => o.value === savedModel)) {
+        selectEl.value = savedModel;
+    } else {
+        selectEl.value = 'gemini-flash-latest';
+    }
+    if (savedKey) {
+        connectGeminiRealtime(false);
+    } else {
+        setConnectionUIState('offline');
+    }
+}
+
+async function pasteApiKeyFromClipboard() {
+    const input = document.getElementById('gemini-api-key');
+    input.focus();
+    try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+            const text = await navigator.clipboard.readText();
+            if (text && text.trim()) {
+                input.value = text.trim();
+                onApiKeyInput();
+                return;
+            }
+        }
+    } catch (e) {}
+    try {
+        const ok = document.execCommand('paste');
+        if (ok && input.value.trim()) {
+            onApiKeyInput();
+            return;
+        }
+    } catch (e) {}
+    showToast('Ketuk dan tahan pada kotak hitam input di kiri, lalu pilih Tempel (Paste).');
+}
+
+loadGeminiSettings();
+
+function updateNPCStatus(text) {
+    document.getElementById('npc-status-bar').innerText = `🤖 AI Builder: ${text}`;
+}
+
+function openBuilderModal() {
+    initAudio();
+    if (document.pointerLockElement) document.exitPointerLock();
+    document.getElementById('builder-modal').style.display = 'flex';
+}
+
+function closeBuilderModal() {
+    document.getElementById('builder-modal').style.display = 'none';
+}
+
+function setPrompt(text) {
+    document.getElementById('ai-prompt-input').value = text;
+}
+
+function summonNPCHere() {
+    const forwardX = -Math.sin(player.yaw) * 2.5;
+    const forwardZ = -Math.cos(player.yaw) * 2.5;
+    const tx = Math.round(player.pos.x + forwardX);
+    const tz = Math.round(player.pos.z + forwardZ);
+    const ty = getGroundHeight(tx, tz) + 0.5;
+    npcBuilder.pos.set(tx, ty, tz);
+    npcBuilder.group.position.copy(npcBuilder.pos);
+    playSound('jump');
+    showToast('NPC AI dipanggil ke depanmu!');
+    closeBuilderModal();
+}
+
+function undoLastAIBuild() {
+    if (npcBuilder.lastBuiltBlocks.length === 0) {
+        showToast('Tidak ada bangunan AI terakhir untuk dibatalkan.');
+        return;
+    }
+    npcBuilder.buildQueue = [];
+    npcBuilder.isBuilding = false;
+    npcBuilder.lastBuiltBlocks.forEach(b => removeBlock(b.x, b.y, b.z));
+    npcBuilder.lastBuiltBlocks = [];
+    playSound('break');
+    updateNPCStatus('Bangunan terakhir dibatalkan.');
+    showToast('Bangunan AI terakhir berhasil dibersihkan!');
+    closeBuilderModal();
+}
+
+function extractBlueprintJSON(rawText) {
+    let cleaned = rawText.trim();
+    const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fenceMatch) cleaned = fenceMatch[1].trim();
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace !== -1) {
+        cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+    }
+    return JSON.parse(cleaned);
+}
+
+// Integrasi Gemini REST API (Structured JSON Output + CORS Safe)
+async function generateBlueprintWithGemini(promptText, apiKey, modelName) {
+    const dirX = -Math.sin(player.yaw);
+    const dirZ = -Math.cos(player.yaw);
+    const startX = Math.round(player.pos.x + dirX * 6);
+    const startZ = Math.round(player.pos.z + dirZ * 6);
+    const baseY = getGroundHeight(startX, startZ) + 1;
+
+    const instructionText = `Kamu adalah arsitek voxel 3D ahli untuk game Minecraft.
+Buat blueprint struktur 3D berdasarkan permintaan pengguna menggunakan koordinat relatif (dx, dy, dz) di mana dy=0 adalah lantai dasar, dx antara -6 hingga 6, dz antara -6 hingga 6, dan dy antara 0 hingga 12.
+Gunakan HANYA tipe blok berikut: "grass", "dirt", "stone", "wood", "leaves", "sand", "brick".
+Buat struktur yang realistis, berongga di bagian dalam jika bangunan (memiliki pintu/jendela), dan kaya detail (maksimal 240 blok).
+Kembalikan HANYA JSON murni dengan struktur: {"title":"Nama Bangunan","blocks":[{"dx":0,"dy":0,"dz":0,"type":"wood"}]}`;
+
+    const requestBody = {
+        systemInstruction: {
+            parts: [{ text: instructionText }]
+        },
+        contents: [
+            {
+                role: "user",
+                parts: [{ text: `${instructionText}\n\nPermintaan bangunan 3D: ${promptText}` }]
+            }
+        ],
+        generationConfig: {
+            temperature: 0.4,
+            responseMimeType: "application/json",
+            responseSchema: {
+                type: "OBJECT",
+                properties: {
+                    title: { type: "STRING" },
+                    blocks: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                dx: { type: "INTEGER" },
+                                dy: { type: "INTEGER" },
+                                dz: { type: "INTEGER" },
+                                type: {
+                                    type: "STRING",
+                                    enum: ["grass", "dirt", "stone", "wood", "leaves", "sand", "brick"]
+                                }
+                            },
+                            required: ["dx", "dy", "dz", "type"]
+                        }
+                    }
+                },
+                required: ["title", "blocks"]
+            }
+        }
+    };
+
+    const data = await callGeminiEndpointSafe(apiKey, modelName, requestBody);
+    const rawJsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawJsonText) throw new Error('Respons Gemini kosong.');
+
+    const parsed = extractBlueprintJSON(rawJsonText);
+    const validIds = new Set(BLOCK_TYPES.map(b => b.id));
+
+    const worldBlocksList = (parsed.blocks || [])
+        .slice(0, 350)
+        .map(b => ({
+            x: startX + Math.max(-10, Math.min(10, Math.round(b.dx))),
+            y: baseY + Math.max(0, Math.min(16, Math.round(b.dy))),
+            z: startZ + Math.max(-10, Math.min(10, Math.round(b.dz))),
+            type: validIds.has(b.type) ? b.type : 'stone'
+        }));
+
+    if (worldBlocksList.length === 0) throw new Error('Gemini tidak menghasilkan blok.');
+
+    return {
+        title: parsed.title || promptText,
+        blocks: worldBlocksList
+    };
+}
+
+// Parser Prompt Lokal (Fallback jika tanpa API Key atau jaringan dibatasi sandbox)
+function generateLocalBlueprintFromPrompt(promptRaw) {
+    const p = promptRaw.toLowerCase();
+
+    let mainMat = 'wood';
+    let roofMat = 'brick';
+    if (p.includes('batu') || p.includes('stone') || p.includes('kastil') || p.includes('benteng') || p.includes('menara') || p.includes('kuil')) {
+        mainMat = 'stone';
+        roofMat = 'wood';
+    }
+    if (p.includes('bata') || p.includes('brick')) mainMat = 'brick';
+    if (p.includes('pasir') || p.includes('sand') || p.includes('piramida')) {
+        mainMat = 'sand';
+        roofMat = 'sand';
+    }
+    if (p.includes('kayu') || p.includes('wood') || p.includes('kapal')) mainMat = 'wood';
+    if (p.includes('daun') || p.includes('pohon') || p.includes('taman') || p.includes('creeper')) mainMat = 'leaves';
+    if (p.includes('tanah')) mainMat = 'dirt';
+    if (p.includes('rumput')) mainMat = 'grass';
+
+    const isLarge = p.includes('besar') || p.includes('raksasa') || p.includes('2 lantai') || p.includes('megah') || p.includes('modern');
+    const isTall = p.includes('tinggi') || p.includes('menara') || p.includes('mercusuar');
+
+    const dirX = -Math.sin(player.yaw);
+    const dirZ = -Math.cos(player.yaw);
+    const startX = Math.round(player.pos.x + dirX * 5);
+    const startZ = Math.round(player.pos.z + dirZ * 5);
+    const baseY = getGroundHeight(startX, startZ) + 1;
+
+    const blocks = [];
+    const pushBlock = (dx, dy, dz, type) => {
+        blocks.push({ x: startX + dx, y: baseY + dy, z: startZ + dz, type });
+    };
+
+    if (p.includes('piramida') || p.includes('kuil')) {
+        const size = isLarge ? 6 : 4;
+        for (let y = 0; y <= size; y++) {
+            const r = size - y;
+            for (let x = -r; x <= r; x++) {
+                for (let z = -r; z <= r; z++) {
+                    if (Math.abs(x) === r || Math.abs(z) === r || y === 0) {
+                        if (y <= 1 && x === 0 && z === r) continue;
+                        pushBlock(x, y, z, mainMat);
+                    }
+                }
+            }
+        }
+        return { title: p.includes('kuil') ? 'Kuil Kuno' : 'Piramida', blocks };
+    }
+
+    if (p.includes('kapal')) {
+        for (let z = -4; z <= 4; z++) {
+            const w = Math.abs(z) >= 3 ? 1 : 2;
+            for (let x = -w; x <= w; x++) {
+                pushBlock(x, 0, z, 'wood');
+                if (Math.abs(x) === w || Math.abs(z) === 4) pushBlock(x, 1, z, 'wood');
+            }
+        }
+        for (let y = 1; y <= 5; y++) pushBlock(0, y, 0, 'wood');
+        for (let x = -2; x <= 2; x++) {
+            pushBlock(x, 3, 1, 'sand');
+            pushBlock(x, 4, 1, 'sand');
+        }
+        return { title: 'Kapal Kayu', blocks };
+    }
+
+    if (p.includes('menara') || p.includes('mercusuar') || isTall) {
+        const height = isLarge ? 11 : 8;
+        const r = 2;
+        for (let y = 0; y < height; y++) {
+            for (let x = -r; x <= r; x++) {
+                for (let z = -r; z <= r; z++) {
+                    const isEdge = Math.abs(x) === r || Math.abs(z) === r;
+                    if (y === 0 || y === height - 1 || isEdge) {
+                        if (y <= 1 && x === 0 && z === r) continue;
+                        if (y % 3 === 2 && x === 0 && Math.abs(z) === r) continue;
+                        pushBlock(x, y, z, (y % 2 === 0 && p.includes('mercusuar')) ? 'brick' : mainMat);
+                    }
+                }
+            }
+        }
+        for (let x = -r - 1; x <= r + 1; x += 2) {
+            pushBlock(x, height, -r - 1, roofMat);
+            pushBlock(x, height, r + 1, roofMat);
+        }
+        return { title: 'Menara Pengawas', blocks };
+    }
+
+    if (p.includes('creeper') || p.includes('robot') || p.includes('patung')) {
+        pushBlock(-1, 0, 0, 'leaves'); pushBlock(-1, 1, 0, 'leaves');
+        pushBlock(1, 0, 0, 'leaves'); pushBlock(1, 1, 0, 'leaves');
+        for (let y = 2; y <= 5; y++) {
+            for (let x = -1; x <= 1; x++) pushBlock(x, y, 0, mainMat);
+        }
+        for (let y = 6; y <= 7; y++) {
+            for (let x = -1; x <= 1; x++) pushBlock(x, y, 0, 'leaves');
+        }
+        return { title: 'Patung Voxel', blocks };
+    }
+
+    const w = isLarge ? 3 : 2;
+    const d = isLarge ? 3 : 2;
+    const wallH = isLarge ? 6 : 3;
+
+    for (let y = 0; y <= wallH; y++) {
+        for (let x = -w; x <= w; x++) {
+            for (let z = -d; z <= d; z++) {
+                const isWall = Math.abs(x) === w || Math.abs(z) === d;
+                if (y === 0) {
+                    pushBlock(x, y, z, 'stone');
+                } else if (isLarge && y === 3) {
+                    pushBlock(x, y, z, 'wood');
+                } else if (isWall) {
+                    if ((y === 1 || y === 2) && x === 0 && z === d) continue;
+                    if (y === 2 && z === 0 && Math.abs(x) === w) continue;
+                    pushBlock(x, y, z, mainMat);
+                }
+            }
+        }
+    }
+
+    const roofLevels = w + 1;
+    for (let ry = 0; ry < roofLevels; ry++) {
+        const rw = w + 1 - ry;
+        const rd = d + 1 - ry;
+        for (let x = -rw; x <= rw; x++) {
+            for (let z = -rd; z <= rd; z++) {
+                if (Math.abs(x) === rw || Math.abs(z) === rd || ry === roofLevels - 1) {
+                    pushBlock(x, wallH + 1 + ry, z, roofMat);
+                }
+            }
+        }
+    }
+
+    return { title: isLarge ? 'Rumah 2 Lantai' : 'Rumah Minecraft', blocks };
+}
+
+async function executeAIPrompt() {
+    const input = document.getElementById('ai-prompt-input');
+    const promptText = input.value.trim();
+    if (!promptText) {
+        showToast('Ketik perintah bangunan terlebih dahulu!');
+        return;
+    }
+
+    initAudio();
+    const apiKey = document.getElementById('gemini-api-key').value.trim();
+    const modelName = document.getElementById('gemini-model-select').value;
+    const buildBtn = document.getElementById('btn-build-ai');
+
+    let blueprint = null;
+
+    if (apiKey) {
+        buildBtn.disabled = true;
+        buildBtn.innerText = '⏳ Gemini merancang...';
+        updateNPCStatus(`Menghubungi ${modelName}...`);
+        try {
+            blueprint = await generateBlueprintWithGemini(promptText, apiKey, modelName);
+            setConnectionUIState('connected', `✅ Terhubung real-time ke ${activeWorkingModel}!`);
+            showToast(`✨ Blueprint dirancang oleh ${activeWorkingModel}!`);
+        } catch (err) {
+            console.warn('Gemini API fallback ke lokal:', err);
+            showToast('🤖 Memakai Smart Builder lokal untuk membangun...');
+            blueprint = generateLocalBlueprintFromPrompt(promptText);
+        } finally {
+            buildBtn.disabled = false;
+            buildBtn.innerText = '✨ Bangun dengan AI';
+        }
+    } else {
+        blueprint = generateLocalBlueprintFromPrompt(promptText);
+    }
+
+    blueprint.blocks.sort((a, b) => a.y - b.y);
+
+    npcBuilder.buildQueue = blueprint.blocks;
+    npcBuilder.lastBuiltBlocks = [];
+    npcBuilder.isBuilding = true;
+    npcBuilder.currentTaskName = blueprint.title;
+
+    closeBuilderModal();
+    playSound('jump');
+    updateNPCStatus(`Membangun "${blueprint.title}" (${blueprint.blocks.length} blok)...`);
+    showToast(`🤖 NPC AI mulai membangun: ${blueprint.title}`);
+}
+
+function updateNPCBuilder(dt) {
+    if (!npcBuilder.isBuilding || npcBuilder.buildQueue.length === 0) {
+        npcBuilder.leftArm.rotation.x = Math.sin(performance.now() * 0.003) * 0.08;
+        npcBuilder.rightArm.rotation.x = -Math.sin(performance.now() * 0.003) * 0.08;
+        return;
+    }
+
+    const nextBlock = npcBuilder.buildQueue[0];
+    const targetVec = new THREE.Vector3(nextBlock.x, nextBlock.y, nextBlock.z);
+
+    const dx = targetVec.x - npcBuilder.pos.x;
+    const dz = targetVec.z - npcBuilder.pos.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist > 0.05) {
+        npcBuilder.group.rotation.y = Math.atan2(dx, dz);
+    }
+
+    if (dist > 4.2) {
+        const moveStep = Math.min(dist - 2.5, 6.8 * dt);
+        npcBuilder.pos.x += (dx / dist) * moveStep;
+        npcBuilder.pos.z += (dz / dist) * moveStep;
+        const groundY = getGroundHeight(npcBuilder.pos.x, npcBuilder.pos.z) + 0.5;
+        npcBuilder.pos.y += (groundY - npcBuilder.pos.y) * 0.25;
+
+        npcBuilder.walkCycle += dt * 12;
+        npcBuilder.leftLeg.rotation.x = Math.sin(npcBuilder.walkCycle) * 0.6;
+        npcBuilder.rightLeg.rotation.x = -Math.sin(npcBuilder.walkCycle) * 0.6;
+        npcBuilder.group.position.copy(npcBuilder.pos);
+        return;
+    }
+
+    npcBuilder.walkCycle += dt * 18;
+    npcBuilder.rightArm.rotation.x = -Math.PI * 0.5 + Math.sin(npcBuilder.walkCycle) * 0.6;
+    npcBuilder.leftLeg.rotation.x = 0;
+    npcBuilder.rightLeg.rotation.x = 0;
+
+    npcBuilder.buildTimer += dt;
+    if (npcBuilder.buildTimer >= 0.05) {
+        npcBuilder.buildTimer = 0;
+        const b = npcBuilder.buildQueue.shift();
+        const placed = addBlock(b.x, b.y, b.z, b.type, true);
+        if (placed) {
+            npcBuilder.lastBuiltBlocks.push(b);
+            playSound('place');
+        }
+
+        if (npcBuilder.buildQueue.length === 0) {
+            npcBuilder.isBuilding = false;
+            npcBuilder.rightArm.rotation.x = 0;
+            playSound('ai_done');
+            updateNPCStatus(`Selesai membangun "${npcBuilder.currentTaskName}"!`);
+            showToast(`✅ NPC AI selesai membangun ${npcBuilder.currentTaskName}!`);
+        } else {
+            updateNPCStatus(`Membangun "${npcBuilder.currentTaskName}" (sisa ${npcBuilder.buildQueue.length} blok)`);
+        }
+    }
+}
+
+// ==========================================
+// 5. HOTBAR UI & SELEKSI BLOK
+// ==========================================
+let selectedBlockIndex = 0;
+
+function renderHotbar() {
+    const hotbar = document.getElementById('hotbar');
+    hotbar.innerHTML = '';
+    BLOCK_TYPES.forEach((b, idx) => {
+        const slot = document.createElement('div');
+        slot.className = 'slot' + (idx === selectedBlockIndex ? ' active' : '');
+        const preview = textures[b.id].sideCanvas.cloneNode();
+        preview.getContext('2d').drawImage(textures[b.id].sideCanvas, 0, 0);
+        slot.appendChild(preview);
+
+        const label = document.createElement('span');
+        label.className = 'slot-label';
+        label.innerText = idx + 1;
+        slot.appendChild(label);
+
+        slot.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            selectedBlockIndex = idx;
+            renderHotbar();
+            playSound('step');
+        });
+        hotbar.appendChild(slot);
+    });
+}
+renderHotbar();
+
+// ==========================================
+// 6. KONTROL PEMAIN (ANDROID TOUCH + DESKTOP)
+// ==========================================
+const player = {
+    pos: new THREE.Vector3(0, 4, 4),
+    vel: new THREE.Vector3(0, 0, 0),
+    yaw: 0,
+    pitch: -0.1,
+    onGround: false,
+    stepTimer: 0
+};
+
+const keys = {};
+window.addEventListener('keydown', e => {
+    if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT')) return;
+    keys[e.code] = true;
+    if (e.code >= 'Digit1' && e.code <= 'Digit7') {
+        selectedBlockIndex = parseInt(e.code.replace('Digit', '')) - 1;
+        renderHotbar();
+    }
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+document.querySelectorAll('.touch-btn[data-key]').forEach(btn => {
+    const code = btn.getAttribute('data-key');
+    btn.addEventListener('touchstart', e => { e.preventDefault(); keys[code] = true; btn.classList.add('pressed'); });
+    btn.addEventListener('touchend', e => { e.preventDefault(); keys[code] = false; btn.classList.remove('pressed'); });
+});
+
+document.getElementById('btn-jump').addEventListener('touchstart', e => {
+    e.preventDefault();
+    if (player.onGround) {
+        player.vel.y = 7.2;
+        player.onGround = false;
+        playSound('jump');
+    }
+});
+
+let lookTouchId = null;
+let lastTouchX = 0, lastTouchY = 0;
+
+renderer.domElement.addEventListener('touchstart', e => {
+    for (let t of e.changedTouches) {
+        if (lookTouchId === null) {
+            lookTouchId = t.identifier;
+            lastTouchX = t.clientX;
+            lastTouchY = t.clientY;
+        }
+    }
+}, { passive: false });
+
+renderer.domElement.addEventListener('touchmove', e => {
+    e.preventDefault();
+    for (let t of e.changedTouches) {
+        if (t.identifier === lookTouchId) {
+            const dx = t.clientX - lastTouchX;
+            const dy = t.clientY - lastTouchY;
+            player.yaw -= dx * 0.0065;
+            player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - dy * 0.0065));
+            lastTouchX = t.clientX;
+            lastTouchY = t.clientY;
+        }
+    }
+}, { passive: false });
+
+renderer.domElement.addEventListener('touchend', e => {
+    for (let t of e.changedTouches) {
+        if (t.identifier === lookTouchId) lookTouchId = null;
+    }
+});
+
+renderer.domElement.addEventListener('click', () => {
+    if (document.pointerLockElement !== renderer.domElement && !('ontouchstart' in window)) {
+        renderer.domElement.requestPointerLock();
+    }
+});
+document.addEventListener('mousemove', e => {
+    if (document.pointerLockElement === renderer.domElement) {
+        player.yaw -= e.movementX * 0.0025;
+        player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * 0.0025));
+    }
+});
+document.addEventListener('mousedown', e => {
+    if (document.pointerLockElement === renderer.domElement) {
+        if (e.button === 0) interactBlock('break');
+        if (e.button === 2) interactBlock('place');
+    }
+});
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+// ==========================================
+// 7. INTERAKSI BLOK (HANCURKAN & PASANG)
+// ==========================================
+const raycaster = new THREE.Raycaster();
+raycaster.far = 6.5;
+
+function interactBlock(action) {
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    const hits = raycaster.intersectObjects(blockMeshes);
+    if (hits.length === 0) return;
+
+    const hit = hits[0];
+    const pos = hit.object.position;
+
+    if (action === 'break') {
+        removeBlock(pos.x, pos.y, pos.z);
+        playSound('break');
+    } else if (action === 'place') {
+        const normal = hit.face.normal;
+        const nx = pos.x + normal.x;
+        const ny = pos.y + normal.y;
+        const nz = pos.z + normal.z;
+
+        const distToPlayer = Math.hypot(nx - player.pos.x, nz - player.pos.z);
+        if (distToPlayer < 0.65 && Math.abs(ny - (player.pos.y - 0.8)) < 1.2) return;
+
+        const chosenType = BLOCK_TYPES[selectedBlockIndex].id;
+        addBlock(nx, ny, nz, chosenType);
+        playSound('place');
+    }
+}
+
+document.getElementById('btn-break').addEventListener('touchstart', e => { e.preventDefault(); interactBlock('break'); });
+document.getElementById('btn-place').addEventListener('touchstart', e => { e.preventDefault(); interactBlock('place'); });
+
+// ==========================================
+// 8. EKSPOR MODEL 3D (.OBJ & .GLB BINARY)
+// ==========================================
+function triggerDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+function buildCombinedGeometry(blocksArray) {
+    const positions = [];
+    const normals = [];
+    const colors = [];
+    const indices = [];
+    let vertexOffset = 0;
+
+    const baseCube = new THREE.BoxGeometry(1, 1, 1);
+    const posAttr = baseCube.attributes.position;
+    const normAttr = baseCube.attributes.normal;
+    const idxAttr = baseCube.index;
+
+    blocksArray.forEach(b => {
+        const def = BLOCK_TYPES.find(t => t.id === b.type) || BLOCK_TYPES[0];
+        const col = new THREE.Color(def.top);
+
+        for (let i = 0; i < posAttr.count; i++) {
+            positions.push(posAttr.getX(i) + b.x, posAttr.getY(i) + b.y, posAttr.getZ(i) + b.z);
+            normals.push(normAttr.getX(i), normAttr.getY(i), normAttr.getZ(i));
+            colors.push(col.r, col.g, col.b);
+        }
+        for (let i = 0; i < idxAttr.count; i++) {
+            indices.push(idxAttr.getX(i) + vertexOffset);
+        }
+        vertexOffset += posAttr.count;
+    });
+
+    return { positions, normals, colors, indices };
+}
+
+function exportWorldOBJ() {
+    const blocks = Array.from(worldBlocks.values());
+    let objText = "# Minecraft PE 3D World Export (.OBJ)\n";
+    let vCount = 1;
+
+    blocks.forEach(b => {
+        objText += `o block_${b.type}_${b.x}_${b.y}_${b.z}\n`;
+        const h = 0.5;
+        const verts = [
+            [-h,-h, h], [ h,-h, h], [ h, h, h], [-h, h, h],
+            [-h,-h,-h], [ h,-h,-h], [ h, h,-h], [-h, h,-h]
+        ];
+        verts.forEach(v => {
+            objText += `v ${(v[0]+b.x).toFixed(3)} ${(v[1]+b.y).toFixed(3)} ${(v[2]+b.z).toFixed(3)}\n`;
+        });
+        const faces = [
+            [0,1,2,3], [5,4,7,6], [4,0,3,7], [1,5,6,2], [3,2,6,7], [4,5,1,0]
+        ];
+        faces.forEach(f => {
+            objText += `f ${vCount+f[0]} ${vCount+f[1]} ${vCount+f[2]} ${vCount+f[3]}\n`;
+        });
+        vCount += 8;
+    });
+
+    const blob = new Blob([objText], { type: 'text/plain' });
+    triggerDownload(blob, 'minecraft_pe_world.obj');
+    showToast('Berhasil mengekspor minecraft_pe_world.obj');
+}
+
+function createGLBFromBlocks(blocksArray) {
+    const { positions, normals, colors, indices } = buildCombinedGeometry(blocksArray);
+
+    const posArray = new Float32Array(positions);
+    const normArray = new Float32Array(normals);
+    const colArray = new Float32Array(colors);
+    const idxArray = new Uint32Array(indices);
+
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let i = 0; i < posArray.length; i += 3) {
+        minX = Math.min(minX, posArray[i]); maxX = Math.max(maxX, posArray[i]);
+        minY = Math.min(minY, posArray[i+1]); maxY = Math.max(maxY, posArray[i+1]);
+        minZ = Math.min(minZ, posArray[i+2]); maxZ = Math.max(maxZ, posArray[i+2]);
+    }
+
+    const totalBinBytes = posArray.byteLength + normArray.byteLength + colArray.byteLength + idxArray.byteLength;
+    const binBuffer = new ArrayBuffer(totalBinBytes);
+    const binView = new Uint8Array(binBuffer);
+
+    let offset = 0;
+    binView.set(new Uint8Array(posArray.buffer), offset); const posOffset = offset; offset += posArray.byteLength;
+    binView.set(new Uint8Array(normArray.buffer), offset); const normOffset = offset; offset += normArray.byteLength;
+    binView.set(new Uint8Array(colArray.buffer), offset); const colOffset = offset; offset += colArray.byteLength;
+    binView.set(new Uint8Array(idxArray.buffer), offset); const idxOffset = offset;
+
+    const gltf = {
+        asset: { version: "2.0", generator: "MinecraftPE3D-WebExporter" },
+        scenes: [{ nodes: [0] }],
+        nodes: [{ mesh: 0, name: "MinecraftVoxelWorld" }],
+        meshes: [{
+            primitives: [{
+                attributes: { POSITION: 0, NORMAL: 1, COLOR_0: 2 },
+                indices: 3
+            }]
+        }],
+        buffers: [{ byteLength: totalBinBytes }],
+        bufferViews: [
+            { buffer: 0, byteOffset: posOffset, byteLength: posArray.byteLength, target: 34962 },
+            { buffer: 0, byteOffset: normOffset, byteLength: normArray.byteLength, target: 34962 },
+            { buffer: 0, byteOffset: colOffset, byteLength: colArray.byteLength, target: 34962 },
+            { buffer: 0, byteOffset: idxOffset, byteLength: idxArray.byteLength, target: 34963 }
+        ],
+        accessors: [
+            { bufferView: 0, componentType: 5126, count: positions.length / 3, type: "VEC3", min: [minX, minY, minZ], max: [maxX, maxY, maxZ] },
+            { bufferView: 1, componentType: 5126, count: normals.length / 3, type: "VEC3" },
+            { bufferView: 2, componentType: 5126, count: colors.length / 3, type: "VEC3" },
+            { bufferView: 3, componentType: 5125, count: indices.length, type: "SCALAR" }
+        ]
+    };
+
+    const jsonStr = JSON.stringify(gltf);
+    const jsonPad = (4 - (jsonStr.length % 4)) % 4;
+    const paddedJson = jsonStr + ' '.repeat(jsonPad);
+    const jsonBytes = new TextEncoder().encode(paddedJson);
+
+    const glbLength = 12 + 8 + jsonBytes.length + 8 + totalBinBytes;
+    const glbBuffer = new ArrayBuffer(glbLength);
+    const dv = new DataView(glbBuffer);
+    const outBytes = new Uint8Array(glbBuffer);
+
+    dv.setUint32(0, 0x46546C67, true);
+    dv.setUint32(4, 2, true);
+    dv.setUint32(8, glbLength, true);
+
+    dv.setUint32(12, jsonBytes.length, true);
+    dv.setUint32(16, 0x4E4F534A, true);
+    outBytes.set(jsonBytes, 20);
+
+    const binHeaderPos = 20 + jsonBytes.length;
+    dv.setUint32(binHeaderPos, totalBinBytes, true);
+    dv.setUint32(binHeaderPos + 4, 0x004E4942, true);
+    outBytes.set(binView, binHeaderPos + 8);
+
+    return new Blob([glbBuffer], { type: 'model/gltf-binary' });
+}
+
+function exportWorldGLB() {
+    const blocks = Array.from(worldBlocks.values());
+    const blob = createGLBFromBlocks(blocks);
+    triggerDownload(blob, 'minecraft_pe_world.glb');
+    showToast('Berhasil mengekspor minecraft_pe_world.glb');
+}
+
+function exportSingleBlockGLB() {
+    const activeType = BLOCK_TYPES[selectedBlockIndex].id;
+    const blob = createGLBFromBlocks([{ x: 0, y: 0, z: 0, type: activeType }]);
+    triggerDownload(blob, `minecraft_block_${activeType}.glb`);
+    showToast(`Berhasil mengekspor minecraft_block_${activeType}.glb`);
+}
+
+// ==========================================
+// 9. FISIKA & GAME LOOP UTAMA
+// ==========================================
+function isSolid(x, y, z) {
+    return worldBlocks.has(getBlockKey(x, y, z));
+}
+
+function startGame() {
+    initAudio();
+    playSound('place');
+    document.getElementById('start-overlay').style.display = 'none';
+}
+
+function openAssetModal() {
+    initAudio();
+    if (document.pointerLockElement) document.exitPointerLock();
+    document.getElementById('asset-modal').style.display = 'flex';
+}
+
+function closeAssetModal() {
+    document.getElementById('asset-modal').style.display = 'none';
+}
+
+function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.innerText = msg;
+    t.style.display = 'block';
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => { t.style.display = 'none'; }, 3200);
+}
+
+let lastTime = performance.now();
+let frames = 0, lastFpsTime = lastTime, currentFps = 60;
+
+function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+
+    frames++;
+    if (now - lastFpsTime >= 1000) {
+        currentFps = frames;
+        frames = 0;
+        lastFpsTime = now;
+    }
+
+    updateNPCBuilder(dt);
+
+    const speed = 5.2;
+    let forward = 0, right = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) forward -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) right += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) right -= 1;
+
+    if (keys['Space'] && player.onGround) {
+        player.vel.y = 7.2;
+        player.onGround = false;
+        playSound('jump');
+    }
+
+    const sinY = Math.sin(player.yaw);
+    const cosY = Math.cos(player.yaw);
+    const moveX = (-sinY * forward + cosY * right) * speed;
+    const moveZ = (-cosY * forward - sinY * right) * speed;
+
+    const nextX = player.pos.x + moveX * dt;
+    if (!isSolid(nextX, player.pos.y - 1.3, player.pos.z) && !isSolid(nextX, player.pos.y - 0.3, player.pos.z)) {
+        player.pos.x = nextX;
+    }
+    const nextZ = player.pos.z + moveZ * dt;
+    if (!isSolid(player.pos.x, player.pos.y - 1.3, nextZ) && !isSolid(player.pos.x, player.pos.y - 0.3, nextZ)) {
+        player.pos.z = nextZ;
+    }
+
+    if ((forward !== 0 || right !== 0) && player.onGround) {
+        player.stepTimer += dt;
+        if (player.stepTimer > 0.38) {
+            playSound('step');
+            player.stepTimer = 0;
+        }
+    }
+
+    player.vel.y -= 19.5 * dt;
+    player.pos.y += player.vel.y * dt;
+
+    const footY = Math.floor(player.pos.y - 1.55);
+    if (player.vel.y <= 0 && isSolid(player.pos.x, footY, player.pos.z)) {
+        player.pos.y = footY + 0.5 + 1.55;
+        player.vel.y = 0;
+        player.onGround = true;
+    } else {
+        player.onGround = false;
+    }
+
+    if (player.pos.y < -15) {
+        player.pos.set(0, 6, 0);
+        player.vel.set(0, 0, 0);
+    }
+
+    camera.position.copy(player.pos);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    document.getElementById('coords-display').innerText =
+        `POS: ${player.pos.x.toFixed(1)}, ${player.pos.y.toFixed(1)}, ${player.pos.z.toFixed(1)} | FPS: ${currentFps}`;
+
+    renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+window.onload = () => {
+    requestAnimationFrame(animate);
+};
+</script>
+</body>
+</html>
+
+
